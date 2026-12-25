@@ -805,45 +805,67 @@ const Graphics = {
     this.requested = ['auto', 'high', 'medium', 'low'].includes(value) ? value : 'auto';
     const weak = this.isMobile() || (navigator.deviceMemory > 0 && navigator.deviceMemory <= 4)
       || (navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4);
-    this.resolved = this.requested === 'auto' ? (weak ? 'low' : 'high') : this.requested;
-    this.roomScale=1;
-    this.singleSample=false;
+    this.mobile = this.isMobile();
+    this._retryAfter = 0;
+    this._lastUpgrade = -Infinity;
+    this.setRoomStep(this.requested==='auto' ? (weak ? 2 : 0) :
+      ['high','medium','low'].indexOf(this.requested));
     this.resetSampling();
     return this.profile();
   },
-  // Auto reacts to whole drawn frames. Parent rAF can run at 144 Hz
-  // while a mobile WebGL context is struggling to deliver 20.
-  roomScale: 1, singleSample:false, _lastRoomBatch: 0, _slowRoom: 0,
-  roomSample(cost, now) {
-    if (this.requested !== 'auto' || !cost || !cost.stamp || this._lastRoomBatch===cost.stamp) return false;
+  // Godot changes shadow maps, reflection targets and distant geometry
+  // with the effects tier. Keep the compositor independent of those tiers.
+  roomScale: 1, singleSample:false, _lastRoomBatch: 0, _slowRoom: 0, _fastRoom: 0,
+  scales: [1,1,1,1,.82,.68,.55,.44,.35],
+  setRoomStep(step) {
+    this.step=step;
+    this.resolved=step===0?'high':step===1?'medium':'low';
+    this.singleSample=step>=3;
+    this.roomScale=this.scales[step];
+  },
+  roomWidth(display, title=false, step=this.step) {
+    const native=Math.min(display,this.mobile?1440:2304);
+    if(title)return native;
+    if(this.requested!=='auto')return Math.min(native,this.resolved==='low'?1440:this.resolved==='medium'?1920:2304);
+    return Math.min(native,Math.max(this.mobile?768:1280,native*this.scales[step]));
+  },
+  roomSample(cost, now, display) {
+    if(this.requested!=='auto'||!cost?.stamp||this._lastRoomBatch===cost.stamp)return false;
     this._lastRoomBatch=cost.stamp;
     const ms=cost.sustained;
-    if (now < this._warmupUntil || !Number.isFinite(ms) || ms<1 ||
-        (cost.mode!=='off' && cost.mode!=='walk')) { this._slowRoom=0; return false; }
-    const limit={high:23.9,medium:29.2,low:44.5}[this.resolved];
-    if (ms<=limit) { this._slowRoom=0;return false; }
-    // A cold shader or an isolated driver stall must not change quality.
-    if (++this._slowRoom<2 && ms<110) return false;
-    // The sample is a trimmed mean of real submitted frames. A multi-
-    // second batch below nine fps shouldn't take another 10s to react.
-    if (ms>=110) {
-      if(this.singleSample && this.roomScale<=.39)return false;
-      this.resolved='low';
-      this.roomScale=.39;
-      this.singleSample=true;
-    } else if (this.resolved==='low') {
-      if(this.roomScale>.59)this.roomScale=this.roomScale===1 && ms<72 ? .79 : .59;
-      else if(!this.singleSample)this.singleSample=true;
-      else if(this.roomScale>.39 && ms>=56)this.roomScale=.39;
-      else return false;
-    } else this.resolved=this.resolved==='high'&&ms<34?'medium':'low';
-    this.resetSampling();
-    window.dispatchEvent(new CustomEvent('graphicsdowngrade',{detail:{
+    if(now<this._warmupUntil || cost.mode!=='walk'|| !Number.isFinite(ms)||ms<1) {
+      this._slowRoom=this._fastRoom=0;
+      return false;
+    }
+    // A window covers >=1.25s of trimmed frame times. Low is capped
+    // at 30 Hz by Godot: a healthy 33ms is a valid opportunity to recover.
+    const slow=this.step===0?26:this.step===1?36:45;
+    const fast=this.step===1?19:35.5;
+    this._slowRoom=ms>slow?this._slowRoom+1:0;
+    this._fastRoom=ms<fast?this._fastRoom+1:0;
+    let direction=0;
+    if(this._slowRoom>=2) {
+      if(this.step>=3 && (this.step+1>=this.scales.length ||
+          this.roomWidth(display)===this.roomWidth(display,false,this.step+1)))return false;
+      direction=1;
+      // Do not repeatedly probe the same expensive level on a slow GPU.
+      if(now-this._lastUpgrade<16000)this._retryAfter=now+45000;
+    } else if(this.step && this._fastRoom>=5 && now>=this._retryAfter) {
+      direction=-1;
+      this._lastUpgrade=now;
+    } else return false;
+    this.setRoomStep(this.step+direction);
+    this.resetSampling(now,1800);
+    window.dispatchEvent(new CustomEvent(direction>0?'graphicsdowngrade':'graphicsupgrade',{detail:{
       p95:cost.p95Ms,sustained:ms,quality:this.resolved,roomScale:this.roomScale,singleSample:this.singleSample
     }}));
     return true;
   },
-  resetSampling() { this._slowRoom=0; this._slowBatches=0; this._samples.length = 0; this._warmupUntil = performance.now() + 1500; },
+  resetSampling(now=performance.now(),warmup=4000) {
+    this._slowRoom=this._fastRoom=this._slowBatches=0;
+    this._samples.length=0;
+    this._warmupUntil=now+warmup;
+  },
   profile() {
     return this.resolved === 'high'
       ? { key: 'high', dpr: 1.75, shadows: true, bloom: true, rain: 1, anisotropy: 8 }
@@ -2730,10 +2752,16 @@ const RoomGodot = {
     if(this.lastLamp!==power){api?.lamp_power?.(power);this.lastLamp=power;}
     const status = api && api.status && api.status();
     const liveScreen = api && api.screen && api.screen();
-    // During the studio card the browser can still be compiling whole
-    // scene batches. Only score frames the player could actually see.
-    if (status && !G.stage?.inert && !G.paused && (G.phase==='menu'||G.phase==='inspection') &&
-        Graphics.roomSample(status.world?.timing,now)) {
+    // Never charge title, cutscene, resume or shader warm-up to gameplay.
+    const walking=G.phase==='inspection' && !G.stage?.inert && !G.paused &&
+      status?.world?.timing?.mode==='walk' && !this.fly;
+    if(this._titleSurface!==this.titleSurface())this.updatePixelRatio();
+    if(walking!==this._samplingWalk){
+      this._samplingWalk=walking;
+      Graphics.resetSampling(now);
+      Graphics._lastRoomBatch=status?.world?.timing?.stamp||0;
+    }
+    if(walking && Graphics.roomSample(status.world.timing,now,this._displayWidth)){
       this.updatePixelRatio();
       window.OsDisplay?.settings();
     }
@@ -2788,6 +2816,7 @@ const RoomGodot = {
   },
 
   hide() {
+    this._samplingWalk=false;
     if (!this.frame) return;
     cancelAnimationFrame(this._raf); this._raf = 0; this._lastTick = 0;
     this.frame.style.display = 'none';
@@ -2832,20 +2861,18 @@ const RoomGodot = {
     const api = this._api();
     if (api && api.set_quality) api.set_quality(profile?.key || 'high', document.body.classList.contains('reduced-motion'), (G.scale||1)<.98 && U.isTouch(),G.settings?.sway??1,!!G.settings?.safe,Graphics.singleSample);
   },
+  titleSurface() { return G.phase==='menu'||G.phase==='loading'; },
   updatePixelRatio() {
-    // Render the iframe at displayed size. Magnifying a 1024px compositor
-    // surface softens physical CRT lettering even with a larger texture.
     const profile = Graphics.profile();
     const preview = typeof CaseWorld!=='undefined' && CaseWorld.mode==='feed';
-    // Bound the *physical* WebGL surface on HiDPI screens. Preserve the
-    // CRT mapping and keep a single render path from menu to stairwell.
-    const cap=profile.key==='low'?1440:profile.key==='medium'?1920:2304;
     const density=Math.max(1,window.devicePixelRatio||1);
-    const normal=Math.min(G.scale || 1,cap/(1024*density));
-    // Optics, menus and subtitles are resident in the parent and keep
-    // their original resolution. Reduce only the live 3D framebuffer.
-    const minScale=(Graphics.roomScale<.59 ? 512 : 768)/(1024*density);
-    const displayScale=preview ? .5 : Math.min(normal,Math.max(minScale,normal*Graphics.roomScale));
+    const display=1024*(G.scale||1)*density;
+    this._titleSurface=this.titleSurface();
+    if(this._displayWidth!==display)Graphics.resetSampling();
+    this._displayWidth=display;
+    // The small in-world camera feed is not the player's viewport.
+    const displayScale=preview && !this._titleSurface ? .5 :
+      Graphics.roomWidth(display,this._titleSurface)/(1024*density);
     Object.assign(this.frame.style, {
       width: (1024*displayScale)+'px', height: (576*displayScale)+'px',
       transformOrigin:'0 0', transform:'scale('+(1/displayScale)+')'
@@ -3799,7 +3826,7 @@ const Menu = {
     if (!api?.menu_texture && !window.Room3D?.ok && !Room.photoWorkstation) return;
     const cv = this.textureCanvas || (this.textureCanvas = document.createElement('canvas'));
     // Even the smaller source oversamples the 480 x 360 native menu.
-    const width=RoomGodot.ok&&(Graphics.resolved==='low'||U.isTouch()&&G.scale<.98)?1024:2048;
+    const width=RoomGodot.ok&&Graphics.mobile&&G.scale<.98?1024:2048;
     if (cv.width !== width) { cv.width=width; cv.height=width*3/4; }
     const ctx=cv.getContext('2d',{willReadFrequently:!TubeFrames.worker}); ctx.setTransform(cv.width/480,0,0,cv.height/360,0,0); ctx.textAlign='left';
     ctx.fillStyle='#020504'; ctx.fillRect(0,0,480,360);
