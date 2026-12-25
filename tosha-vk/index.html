@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%23050a12'/%3E%3Cpath d='M7 9h18v11H7zM11 23h10' stroke='%239fd6ff' stroke-width='2' fill='none'/%3E%3C/svg%3E">
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<script src="lib/vk-bridge.min.js"></script>
+<script src="js/vk.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>ТОША</title>
+<script>
+  // This guard must work before the main script, translations and CSS arrive.
+  // Never replace a live play session for a failed image, sound or ad request.
+  (()=>{
+    if(location.protocol==='file:')return;
+    const retry=()=>{
+      if(window.toshaStartupFailed)return;
+      window.toshaStartupFailed=true;
+      const show=()=>{
+        const en=false;
+        const box=document.createElement('section'),message=document.createElement('p'),again=document.createElement('button');
+        box.id='retry-startup';box.setAttribute('role','alert');
+        box.style.cssText='position:fixed;inset:0;z-index:2147483647;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;color:#ddd9ce;background:#0d0e10;font:18px/1.45 Arial,sans-serif';
+        message.style.cssText='max-width:31em;text-wrap:balance';
+        message.textContent=en?'The game didn’t finish loading. Check your connection and try again.':'Игра загрузилась не полностью. Проверьте соединение и попробуйте ещё раз.';
+        again.type='button';again.textContent=en?'Try again':'Повторить';
+        again.style.cssText='font:inherit;padding:.45em 1.3em;background:#222428;color:#fff4ce;border:1px solid #838078;cursor:pointer;touch-action:manipulation';
+        again.addEventListener('click',()=>location.reload(),{once:true});
+        box.append(message,again);document.body.append(box);again.focus();
+      };
+      if(document.body)show();else document.addEventListener('DOMContentLoaded',show,{once:true});
+    };
+    const failed=({target:n})=>{
+      if(n?.localName==='script'&&n.getAttribute('src')?.startsWith('js/')||
+         n?.localName==='link'&&n.rel==='stylesheet'&&n.getAttribute('href')?.startsWith('css/'))retry();
+    };
+    window.addEventListener('error',failed,true);
+    document.addEventListener('DOMContentLoaded',()=>window.removeEventListener('error',failed,true),{once:true});
+    window.retryToshaLoad=retry;
+  })();
+</script>
+
+
+
+
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
+
+
+
+
+<link rel="stylesheet" href="css/game-4ef673240005.css">
+<style>
+#language-switch {
+  display:flex; align-items:center; justify-content:center;
+  gap:4px; color:#f1e9d8; background:transparent;
+  font:600 clamp(14px,2.4vh,20px)/1.2 "Courier New",monospace;
+  letter-spacing:.03em; user-select:none;
+}
+#language-switch[hidden]{display:none}
+body > #language-switch {
+  position:fixed; left:max(16px,env(safe-area-inset-left)); bottom:max(10px,env(safe-area-inset-bottom));
+  z-index:10000; background:rgba(6,7,6,.76); padding-inline:4px;
+}
+#language-switch button {
+  position:relative; cursor:pointer; padding:0 12px; min-height:44px;
+  font:inherit; letter-spacing:inherit; color:#b5b4b1; background:transparent;
+  border:0; border-radius:0; touch-action:manipulation; text-shadow:0 1px 3px #000;
+}
+#language-switch button + button::before {
+  content:""; position:absolute; left:-2px; top:33%; height:34%; width:1px; background:#ffffff40;
+}
+#language-switch button[aria-pressed=true]{color:#ffdcaa}
+#language-switch button[aria-pressed=true]::after {
+  content:""; position:absolute; bottom:5px; inset-inline:12px; height:1px; background:currentColor;
+}
+#language-switch button:hover,#language-switch button:focus-visible { color:white }
+#language-switch button:focus-visible {outline:1px dashed currentColor; outline-offset:-2px}
+main:has(> #language-switch){gap:clamp(2px,1.9vh,18px)}
+main > #language-switch{margin-top:-1.6vh}
+@media(max-height:500px){
+  main:has(> #language-switch) h1{height:min(58vw,calc(100vh - 112px))}
+}
+
+</style>
+</head>
+<body>
+<div id="studio-intro" class="preparing" role="status" aria-label="Nivermark Games">
+  <div class="studio-wordmark" aria-hidden="true"><span>NIVERMARK</span> <small>GAMES</small></div>
+  <button type="button" id="studio-skip" class="opening-skip">Пропустить</button>
+  <div class="studio-wait" aria-label="Загрузка"></div>
+</div>
+<section id="opening-titles" hidden aria-label="Вступление" tabindex="-1">
+  <div class="opening-card opening-date" aria-hidden="true">
+    <time datetime="2008-12-27">27 декабря 2008 года</time>
+    <span>21:04</span>
+  </div>
+  <div class="opening-card opening-quote" aria-hidden="true">
+    <p>Не всё, что исчезло, нужно возвращать</p>
+    <small>Из материалов закрытого архива, 1998 г.</small>
+  </div>
+  <button type="button" class="opening-skip">Пропустить</button>
+</section>
+<div id="local-launch-warning" role="alert">
+  <strong>Для игры нужен локальный сервер</strong>
+  <span>В комплекте для Windows откройте <b>START.cmd</b>, в папке исходников — <b>RUN_95.cmd</b>. Если у вас только веб-версия, запустите HTTP-сервер в папке с index.html.</span>
+</div>
+<!-- Заглушка для портретной ориентации -->
+<div id="rotate"><div class="rotate-box"><div class="rotate-icon">⟳</div><div id="rotate-text">Переверните устройство</div></div></div>
+
+<!-- Игровая сцена фиксированного логического размера 1024×576, масштабируется под окно -->
+<svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
+  <!-- Deferred mesh projection for browsers without drawable HTML. The UV and
+       faceplate textures are rasterized from the same GLB and optical shader. -->
+  <filter id="os-tube" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" x="-80" y="-80" width="1184" height="736" color-interpolation-filters="sRGB">
+    <feOffset id="os-input-shift" in="SourceGraphic" dx="0" dy="0" result="video"/>
+    <feColorMatrix in="video" color-interpolation-filters="linearRGB" type="matrix"
+      values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  .2126 .7152 .0722 0 0" result="luminance"/>
+    <feComponentTransfer in="luminance" result="excitation"><feFuncA type="table" tableValues="0 .014 .23 .59 .90 1 1 1 1"/></feComponentTransfer>
+    <feComposite in="video" in2="excitation" operator="in" color-interpolation-filters="linearRGB" result="bright"/>
+    <feGaussianBlur in="bright" stdDeviation="1.3" color-interpolation-filters="linearRGB" result="inner"/>
+    <feGaussianBlur in="bright" stdDeviation="1.95" color-interpolation-filters="linearRGB" result="outer"/>
+    <feComposite id="os-scatter" in="inner" in2="outer" operator="arithmetic" k2=".057" k3=".023" color-interpolation-filters="linearRGB" result="scatter"/>
+    <feComposite id="os-core" in="video" in2="bright" operator="arithmetic" k2="1" k3="-.080" color-interpolation-filters="linearRGB" result="core"/>
+    <feComposite in="core" in2="scatter" operator="arithmetic" k2="1" k3="1" color-interpolation-filters="linearRGB" result="emission"/>
+    <feImage id="os-optical-uv" data-src="assets/room/os-crt-uv.png?v=23" x="0" y="0" width="1024" height="576" preserveAspectRatio="none" result="uv"/>
+    <feDisplacementMap in="emission" in2="uv" scale="160" xChannelSelector="R" yChannelSelector="G" x="0" y="0" width="1024" height="576" result="warped"/>
+    <feImage id="os-optical-coverage" data-src="assets/room/os-crt-coverage.png?v=23" x="0" y="0" width="1024" height="576" preserveAspectRatio="none" result="envelope"/>
+    <feFlood flood-color="#000000" result="black"/>
+    <feComposite in="warped" in2="black" operator="over" result="opaque"/>
+    <feBlend color-interpolation-filters="linearRGB" in="opaque" in2="envelope" mode="multiply" result="projection"/>
+    <feImage data-src="assets/room/os-crt-coat.png?v=23" x="0" y="0" width="1024" height="576" preserveAspectRatio="none"/>
+    <feColorMatrix color-interpolation-filters="linearRGB" id="os-coat-tint" type="matrix"/>
+    <feComposite color-interpolation-filters="linearRGB" in2="projection" operator="arithmetic" k2="1" k3="1" result="litGlass"/>
+    <feImage data-src="assets/room/os-crt-dark.png?v=23" x="0" y="0" width="1024" height="576" preserveAspectRatio="none"/>
+    <feComposite color-interpolation-filters="linearRGB" in2="litGlass" operator="arithmetic" k2="1" k3="1" x="0" y="0" width="1024" height="576"/>
+  </filter>
+  <filter id="os-raster" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" x="-80" y="-80" width="1184" height="736" color-interpolation-filters="sRGB">
+    <feOffset id="raster-shift" in="SourceGraphic" dx="0" dy="0" result="picture"/>
+    <feImage id="raster-uv" x="0" y="0" width="1024" height="576" preserveAspectRatio="none" result="map"/>
+    <feDisplacementMap in="picture" in2="map" scale="160" xChannelSelector="R" yChannelSelector="G" x="0" y="0" width="1024" height="576"/>
+  </filter>
+</defs></svg>
+<div id="stage" inert>
+
+  <!-- Слой комнаты: canvas + экран монитора с меню -->
+  <div id="room-layer">
+    <canvas id="room" width="1024" height="576"></canvas>
+    <iframe id="room-godot" title="Живая 3D-комната ТОШИ" src="godot/room/scene.html?v=819c93db9d72" data-src="godot/room/scene.html?v=819c93db9d72"></iframe>
+    <div id="monitor-screen"></div>
+    <div id="room-hint"></div>
+  </div>
+
+  <!-- Слой операционной системы -->
+  <div id="os-surface" class="hidden">
+  <div id="os-layer" class="hidden">
+    <div id="boot" class="hidden">
+      <div class="boot-logo"><span class="b1">ОКНА</span><span class="b2">2003</span></div>
+      <div class="boot-bar"><div class="boot-bar-in"></div></div>
+      <div class="boot-text">Загрузка…</div>
+    </div>
+    <div class="os-analog" aria-hidden="true"><canvas width="384" height="216"></canvas></div>
+    <div id="desktop" class="hidden">
+      <div id="wallpaper"></div>
+      <div id="icons"></div>
+      <div id="windows"></div>
+      <div id="tosha-layer"></div>
+      <div id="startmenu" class="hidden"></div>
+      <div id="taskbar">
+        <button id="startbtn" type="button"><span class="start-logo"></span><span id="startbtn-label">Пуск</span></button>
+        <div id="taskbar-items"></div>
+        <div id="tray">
+          <button id="tray-sound" type="button" title="Звук">♪</button>
+          <button id="tray-pause" type="button" title="Пауза">❚❚</button>
+          <span id="clock">21:04</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  </div>
+
+  <!-- Экранные эффекты -->
+  <div id="fx-layer">
+    <canvas id="noise" width="256" height="144"></canvas>
+    <div id="scanlines"></div>
+    <div id="crt-glass" class="hidden"></div>
+    <div id="glass-ghost" class="hidden"><canvas width="160" height="200"></canvas></div>
+    <div id="vignette"></div>
+    <div id="flash"></div>
+    <div id="brightness"></div>
+  </div>
+
+  <!-- Оверлеи: карточка дня, пауза, концовки, затемнение -->
+  <div id="overlay-layer">
+    <div id="fade"></div>
+    <div id="daycard" class="hidden"></div>
+    <div id="pause" class="hidden"></div>
+    <div id="ending" class="hidden"></div>
+    <div id="jumpscare" class="hidden"><canvas id="jumpscare-cv" width="1024" height="576"></canvas></div>
+    <div id="fake-cursor" class="hidden"></div>
+  </div>
+</div>
+
+<script src="js/game-47fe3ddbe24d.js"></script>
+<script>if (location.protocol === 'file:') document.getElementById('local-launch-warning').classList.add('show');</script>
+<script type="module" src="js/crt-input.js?v=76a182b14ed1"></script>
+<script type="module" src="js/os-display.js?v=f8cf00953185"></script>
+<script>
+// Both the lightweight itch landing and the game menu use this control.
+// Game data is shared. Only the language preference lives in this key.
+(() => {
+  'use strict';
+  const key = 'tosha_language_v1';
+  const root = document.documentElement;
+  const intro = document.querySelector('main > a[href="play.html"]');
+  const menu = document.getElementById('monitor-screen');
+  const stage = document.getElementById('stage');
+  const group = document.createElement('div');
+  group.id = 'language-switch';
+  group.setAttribute('role','group');
+  const read = () => {
+    try { return localStorage.getItem(key) === 'ru' ? 'ru' : 'en'; }
+    catch { return 'en'; }
+  };
+  const page = lang => lang === 'ru' ? 'index.html' : 'en.html';
+  let current = intro ? read() : root.lang;
+  function paint() {
+    const ru = current === 'ru';
+    group.setAttribute('aria-label', ru ? 'Язык игры' : 'Game language');
+    for (const btn of group.children) btn.setAttribute('aria-pressed',String(btn.lang === current));
+    if (intro) {
+      root.lang = current;
+      intro.textContent = ru ? 'ИГРАТЬ' : 'PLAY';
+      intro.href = page(current);
+    }
+  }
+  for (const [lang, text] of [['en','English'],['ru','Русский']]) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.lang = lang;
+    btn.textContent = text;
+    btn.addEventListener('click', () => {
+      if (lang === current || group.hidden) return;
+      if (!intro && (G.phase !== 'menu' || stage.inert || !menu.querySelector('.fox-menu'))) return;
+      try { localStorage.setItem(key,lang); } catch { /* URLs work without storage too */ }
+      current = lang;
+      paint();
+      if (!intro) {
+        group.hidden = true;
+        location.replace(page(current) + location.search + location.hash);
+      }
+    });
+    group.append(btn);
+  }
+  paint();
+  if (intro) {
+    intro.after(group);
+    // The title can be restored by back navigation from a different language.
+    addEventListener('pageshow', event => { if (event.persisted) { current = read(); paint(); } });
+  } else {
+    document.body.append(group);
+    const sync = () => {
+      group.hidden = stage.inert || !!document.getElementById('studio-intro') ||
+        !menu.querySelector('.fox-menu') || G.phase !== 'menu';
+    };
+    const observer = new MutationObserver(sync);
+    observer.observe(stage,{attributes:true,attributeFilter:['inert']});
+    observer.observe(menu,{childList:true});
+    observer.observe(document.body,{childList:true});
+    sync();
+  }
+})();
+
+</script>
+</body>
+</html>
